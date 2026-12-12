@@ -14,8 +14,8 @@ def build_alert(report: Report, extraction: Extraction, exceeded: dict[str, floa
     """Return the (subject, html body) of the alert. exceeded is the dict returned by rules.evaluate."""
     subject = f"[Quality alert] {report.report_site_code}: {', '.join(exceeded)} defect limit exceeded"
     lines = [f"Report <b>{report.report_site_code}</b> (line {report.report_line_id}, {report.report_sku}): "
-             f"{report.report_total_products:,} units produced, {extraction.major:,} major "
-             f"and {extraction.minor:,} minor defects found in the audit notes."]
+             f"{report.report_total_products:,} units produced, {extraction.major or 0:,} major "
+             f"and {extraction.minor or 0:,} minor defects found in the audit notes."]
     lines += [f"<b>{rule.capitalize()} defects</b>: {ratio:.2%} of production (limit {THRESHOLDS[rule]:.1%})"
               for rule, ratio in exceeded.items()]
     lines += [f'Audit note ({kind}): "{escape(quote)}"'
