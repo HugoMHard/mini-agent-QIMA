@@ -84,6 +84,8 @@ Reasoning, assumptions and traps found in the data are in [remarks.md](remarks.m
 
 ## Metrics on the tool (not on the factories)
 
+The task asks for metrics that measure how well the pipeline extracts, classifies and processes the data, in terms that non-technical stakeholders can understand. These metrics do not describe the factories' defect rates: they tell an operations manager whether the tool can be trusted, and how much manual checking it still needs. They are computed at every run of `main.py`, printed in plain English at the end, and saved in `outbox/results.json`.
+
 - **Reports processed without error**: how many reports went through the whole pipeline.
 - **Reading accuracy**: how often the defect counts read by the LLM match the hand-checked answers in `ground_truth.json` (12 of 12 on the sample).
 - **Reports to double-check**: how many reports a person still has to look at: the LLM was not sure, an answer was unusable, or the numbers contradict the optical scan. This shows how much manual work the tool still needs.
