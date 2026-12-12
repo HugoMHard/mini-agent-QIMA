@@ -27,6 +27,6 @@ def build_alert(report: Report, extraction: Extraction, exceeded: dict[str, floa
 def send_email(to: str, subject: str, body: str, outbox: Path = OUTBOX) -> None:
     """Stub: nothing is sent. The email is printed and added to outbox/sent_emails.html."""
     outbox.mkdir(exist_ok=True)
-    with open(outbox / "sent_emails.html", "a") as file:
+    with open(outbox / "sent_emails.html", "a", encoding="utf-8") as file:
         file.write(f"<p>To: {escape(to)}<br>Subject: {escape(subject)}</p>\n{body}\n<hr>\n")
     print(f"EMAIL to {to}: {subject}")

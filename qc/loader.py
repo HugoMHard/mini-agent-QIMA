@@ -56,7 +56,7 @@ class Report():
 def load_report(path: str | Path) -> Report:
     """Read and validate one report file. Raises OSError, json.JSONDecodeError, KeyError or ValueError:
     the caller catches them per report so one broken file does not stop the whole batch."""
-    report = Report(json.loads(Path(path).read_text()))
+    report = Report(json.loads(Path(path).read_text(encoding="utf-8")))
     report.read()
     report.validate()
     return report

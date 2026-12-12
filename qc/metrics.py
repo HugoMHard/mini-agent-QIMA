@@ -6,7 +6,7 @@ def compute_metrics(rows: list[dict], truth: dict[str, dict[str, int]]) -> dict:
         truth: hand-checked counts by site code, as in ground_truth.json. Reports not in it are not scored.
     """
     ok = [row for row in rows if row["status"] == "ok"]
-    checked = [row for row in ok if row["report"] in truth]
+    checked = [row for row in rows if row["report"] in truth]  # a failed extraction counts as a wrong answer
     correct = [row for row in checked
                if (row["major"], row["minor"]) == (truth[row["report"]]["major"], truth[row["report"]]["minor"])]
     return {

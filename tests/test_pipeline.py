@@ -43,3 +43,18 @@ def test_broken_report_does_not_stop_the_pipeline(tmp_path: Path) -> None:
     row = process_report(broken, LLMClient(api_key=""), tmp_path)
     assert row["status"] == "error" and row["needs_review"] and not row["alert"]
     assert compute_metrics([row], TRUTH)["reports_ok"] == 0
+
+
+def test_report_that_is_not_an_object_does_not_crash(tmp_path: Path) -> None:
+    odd = tmp_path / "odd.json"
+    odd.write_text("[]")
+    assert process_report(odd, LLMClient(api_key=""), tmp_path)["status"] == "error"
+
+
+def test_failed_extractions_lower_the_accuracy() -> None:
+    rows = [{"report": "A", "status": "ok", "major": 1, "minor": 0},
+            {"report": "B", "status": "error", "major": None, "minor": None}]
+    for row in rows:
+        row.update(alert=False, needs_review=False, source="cache", latency_s=0.0)
+    metrics = compute_metrics(rows, {"A": {"major": 1, "minor": 0}, "B": {"major": 2, "minor": 0}})
+    assert (metrics["accuracy_correct"], metrics["accuracy_checked"]) == (1, 2)

@@ -55,7 +55,7 @@ Good luck!
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python main.py     # processes every report in data/inspection_reports/
-pytest             # 32 tests
+pytest             # 35 tests
 ```
 
 `main.py` prints a short summary and writes `outbox/results.json` (one line per report) and `outbox/sent_emails.html` (the alert emails; `send_email()` is a stub, nothing is really sent).
@@ -94,5 +94,9 @@ The task asks for metrics that measure how well the pipeline extracts, classifie
 ## Limits
 
 - Reading accuracy is measured on 12 reports only, and the notes in them are short. New wordings (other languages, long notes) were not tested.
-- A report with an unknown count (the LLM answers "null") is counted as 0 for the thresholds and flagged for review, so it can miss an alert but never invent one.
-- A report processed twice is processed twice (no deduplication by `uuid`).
+- A report with an unknown count (the LLM answers "null") is counted as 0 for the thresholds and flagged for review, so it can miss an alert but never invent one. Reports flagged for review are listed in the summary and in `results.json`, but no email is sent for them yet.
+- A report processed twice is processed twice (no deduplication by `uuid`), and `ground_truth.json` is keyed by site code rather than by `uuid`.
+- The quotes returned by the LLM are shown in the email but not checked against the note. Checking them automatically would catch a hallucinated count or a note trying to steer the LLM.
+- With an API key, every run calls the API again instead of reusing the recorded answers (the free tier allows 20 calls a day). If the live API fails, the run switches to the recorded answers for the remaining reports.
+- The reports folder is fixed (`data/inspection_reports/`); files starting with `.` (e.g. macOS `._` files) are not skipped. The cache file is rewritten after each live call, without an atomic write.
+- Dependency versions are not pinned in `requirements.txt`.

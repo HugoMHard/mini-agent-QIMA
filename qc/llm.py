@@ -45,7 +45,7 @@ class LLMClient:
         self.api_key: str = api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")
         self.model: str = model or os.getenv("GEMINI_MODEL") or DEFAULT_MODEL
         self.cache_path: Path = Path(cache_path)
-        self.cache: dict[str, dict[str, str]] = json.loads(self.cache_path.read_text()) if self.cache_path.exists() else {}
+        self.cache: dict[str, dict[str, str]] = json.loads(self.cache_path.read_text(encoding="utf-8")) if self.cache_path.exists() else {}
         self.max_attempts: int = max_attempts
         self.timeout_s: int = timeout_s
         self._client: object | None = None
@@ -67,7 +67,8 @@ class LLMClient:
                 self.cache[key] = {"model": self.model, "prompt": prompt, "response": text}
                 self._save_cache()
                 return LLMResult(text, "live", time.perf_counter() - start)
-            log.warning("Live LLM unavailable, falling back to recorded responses")
+            log.warning("Live LLM unavailable, using recorded responses for the rest of the run")
+            self.api_key = ""  # bad key, retired model or daily quota: do not wait 2 minutes again for each report
 
         recorded = self.cache.get(key)
         if recorded:
@@ -95,4 +96,4 @@ class LLMClient:
 
     def _save_cache(self) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        self.cache_path.write_text(json.dumps(self.cache, indent=2, ensure_ascii=False, sort_keys=True))
+        self.cache_path.write_text(json.dumps(self.cache, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8")

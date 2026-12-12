@@ -19,7 +19,7 @@ def process_report(path: Path, client: LLMClient, outbox: Path = OUTBOX) -> dict
            "needs_review": True}
     try:
         report = load_report(path)
-    except (OSError, ValueError, KeyError) as exc:  # one broken file must not stop the other reports
+    except (OSError, ValueError, KeyError, TypeError) as exc:  # one broken file must not stop the other reports
         row["error"] = f"unreadable report: {exc}"
         return row
     total, optical_fail = report.report_total_products, report.report_optical_fail
@@ -47,7 +47,7 @@ def process_report(path: Path, client: LLMClient, outbox: Path = OUTBOX) -> dict
 
 def main() -> None:
     truth_path = PROJECT_DIR / "ground_truth.json"
-    truth = json.loads(truth_path.read_text()) if truth_path.exists() else {}
+    truth = json.loads(truth_path.read_text(encoding="utf-8")) if truth_path.exists() else {}
     (OUTBOX / "sent_emails.html").unlink(missing_ok=True)  # a rerun starts with a clean outbox
 
     client = LLMClient()
@@ -55,7 +55,7 @@ def main() -> None:
     metrics = compute_metrics(rows, truth)
 
     OUTBOX.mkdir(exist_ok=True)
-    (OUTBOX / "results.json").write_text(json.dumps({"metrics": metrics, "reports": rows}, indent=2))
+    (OUTBOX / "results.json").write_text(json.dumps({"metrics": metrics, "reports": rows}, indent=2), encoding="utf-8")
     print("\n" + summarize(metrics))
 
 
