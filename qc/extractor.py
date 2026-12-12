@@ -1,8 +1,7 @@
 import json
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
 
-from qc.llm import LLMResult
+from qc.llm import LLMClient
 
 CONFIDENCES = ("high", "medium", "low")
 
@@ -40,63 +39,49 @@ MINOR defects note: {minor}
 """
 
 
-class Completer(Protocol):
-    def complete(self, prompt: str) -> LLMResult: ...
-
-
-@dataclass
-class FieldExtraction:
-    count: int | None
-    confidence: str
-    evidence: list[str]
-
-
 @dataclass
 class Extraction:
-    major: FieldExtraction | None
-    minor: FieldExtraction | None
     source: str  # "live", "cache" or "unavailable"
     latency_s: float
     error: str | None = None
+    major: int | None = None
+    minor: int | None = None
+    confidence: str = "low"  # the lowest of the two notes
+    evidence: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def needs_review(self) -> bool:
-        """True if a human should check this report instead of trusting the numbers."""
-        if self.major is None or self.minor is None:
-            return True
-        return any(f.count is None or f.confidence == "low" for f in (self.major, self.minor))
+        """True if a person should check this report instead of trusting the numbers."""
+        return self.error is not None or self.major is None or self.minor is None or self.confidence == "low"
 
 
 def build_prompt(major_comment: str, minor_comment: str) -> str:
-    # json.dumps puts each note in quotes and escapes it, so the note cannot be confused with the instructions
+    # json.dumps puts each note in quotes and escapes it, so a note cannot be mistaken for instructions
     return PROMPT.format(major=json.dumps(major_comment), minor=json.dumps(minor_comment))
 
 
-def parse_field(name: str, raw: dict) -> FieldExtraction:
-    """Validate one part ("major" or "minor") of the LLM answer. Raises ValueError if it is not usable."""
-    count = raw["count"]
+def read_count(count: object) -> int | None:
+    """Check a count given by the LLM: a whole number >= 0, or None when the LLM could not tell."""
     if isinstance(count, float) and count.is_integer():
         count = int(count)
     if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 0):
-        raise ValueError(f"{name}.count must be a non-negative integer or null, got {count!r}")
-    confidence = raw["confidence"]
-    if confidence not in CONFIDENCES:
-        raise ValueError(f"{name}.confidence must be one of {CONFIDENCES}, got {confidence!r}")
-    evidence = raw["evidence"]
-    if not isinstance(evidence, list) or not all(isinstance(e, str) for e in evidence):
-        raise ValueError(f"{name}.evidence must be a list of strings")
-    return FieldExtraction(count, confidence, evidence)
+        raise ValueError(f"count must be a whole number >= 0 or null, got {count!r}")
+    return count
 
 
-def extract(major_comment: str, minor_comment: str, client: Completer) -> Extraction:
+def extract(major_comment: str, minor_comment: str, client: LLMClient) -> Extraction:
     """One LLM call for both notes. Never raises: a bad answer becomes an Extraction with an error."""
     result = client.complete(build_prompt(major_comment, minor_comment))
     if result.text is None:
-        return Extraction(None, None, result.source, result.latency_s, "no LLM answer available")
+        return Extraction(result.source, result.latency_s, error="no LLM answer available")
     try:
         data = json.loads(result.text)
-        major = parse_field("major", data["major"])
-        minor = parse_field("minor", data["minor"])
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-        return Extraction(None, None, result.source, result.latency_s, f"invalid LLM answer: {exc}")
-    return Extraction(major, minor, result.source, result.latency_s)
+        counts, evidence, levels = {}, {}, []
+        for kind in ("major", "minor"):
+            counts[kind] = read_count(data[kind]["count"])
+            evidence[kind] = [str(quote) for quote in data[kind]["evidence"]]
+            levels.append(CONFIDENCES.index(data[kind]["confidence"]))
+    except (ValueError, KeyError, TypeError) as exc:
+        return Extraction(result.source, result.latency_s, error=f"invalid LLM answer: {exc}")
+    return Extraction(result.source, result.latency_s, None, counts["major"], counts["minor"],
+                      CONFIDENCES[max(levels)], evidence)

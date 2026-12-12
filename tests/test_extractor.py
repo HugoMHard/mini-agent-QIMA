@@ -1,7 +1,10 @@
 import json
+from pathlib import Path
 
-from qc.extractor import build_prompt, extract
-from qc.llm import LLMResult
+import pytest
+
+from qc.extractor import Extraction, build_prompt, extract
+from qc.llm import LLMClient, LLMResult
 from qc.rules import check_consistency
 
 GOOD_ANSWER = json.dumps({
@@ -10,23 +13,21 @@ GOOD_ANSWER = json.dumps({
 })
 
 
-class FakeClient:
-    def __init__(self, text: str | None, source: str = "cache") -> None:
-        self.text = text
-        self.source = source
-
-    def complete(self, prompt: str) -> LLMResult:
-        return LLMResult(self.text, self.source, 0.0)
+def run(text: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Extraction:
+    """Run extract() with a client that always answers `text`."""
+    client = LLMClient(api_key="", cache_path=tmp_path / "cache.json")
+    monkeypatch.setattr(client, "complete", lambda prompt: LLMResult(text, "cache", 0.0))
+    return extract("x", "y", client)
 
 
-def test_valid_answer_is_parsed() -> None:
-    result = extract("none", "a dozen units", FakeClient(GOOD_ANSWER))
+def test_valid_answer_is_parsed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    result = run(GOOD_ANSWER, tmp_path, monkeypatch)
     assert result.error is None and not result.needs_review
-    assert result.major is not None and result.major.count == 0
-    assert result.minor is not None and result.minor.count == 12
+    assert (result.major, result.minor, result.confidence) == (0, 12, "medium")
+    assert result.evidence["minor"] == ["a dozen units"]
 
 
-def test_unusable_answers_go_to_review() -> None:
+def test_unusable_answers_go_to_review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     bad_answers = [
         None,  # no LLM answer at all
         "not json",
@@ -37,17 +38,17 @@ def test_unusable_answers_go_to_review() -> None:
         GOOD_ANSWER.replace('"medium"', '"sure"'),
     ]
     for text in bad_answers:
-        result = extract("x", "y", FakeClient(text))
+        result = run(text, tmp_path, monkeypatch)
         assert result.error is not None and result.needs_review, text
 
 
-def test_null_count_or_low_confidence_needs_review() -> None:
+def test_null_count_needs_review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     unknown = json.dumps({
         "major": {"count": None, "confidence": "low", "evidence": ["several units"]},
         "minor": {"count": 0, "confidence": "high", "evidence": ["none"]},
     })
-    result = extract("several units", "none", FakeClient(unknown))
-    assert result.error is None and result.needs_review
+    result = run(unknown, tmp_path, monkeypatch)
+    assert result.error is None and result.major is None and result.needs_review
 
 
 def test_notes_are_quoted_in_the_prompt() -> None:
